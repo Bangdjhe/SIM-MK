@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Dokumentasi Lapangan</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {
+            .no-print { display: none !important; }
+            body { 
+                padding: 0; 
+                font-family: Calibri, sans-serif !important; 
+                font-size: 11pt !important; 
+            }
+            .container { max-width: 100%; box-shadow: none; margin: 0; }
+            table { width: 100% !important; border-collapse: collapse !important; border: 1px solid #000 !important; table-layout: fixed !important; }
+            td, th { border: 1px solid #000 !important; font-size: 11pt !important; padding: 8px !important; }
+            thead tr { background-color: #e5e7eb !important; }
+        }
+        /* Ukuran Profesional 6cm x 4cm (menggunakan standar dpi print 96) */
+        .foto-cell { width: 227px; height: 151px; object-fit: cover; border: 1px solid #ccc; }
+        .align-top { vertical-align: top; }
+        .align-center { text-align: center; vertical-align: top; }
+        /* Wrap Text */
+        .wrap-text { white-space: normal; word-wrap: break-word; }
+    </style>
+</head>
+<body class="bg-gray-100 p-4" onload="initApp()">
+    <div class="container mx-auto bg-white p-6 rounded shadow-lg border border-gray-200">
+        <header class="mb-6 border-b-2 border-gray-800 pb-4">
+            <h1 id="displayJudul" class="text-2xl font-bold text-center uppercase tracking-wide">Laporan Dokumentasi STR</h1>
+            <p id="displayTanggal" class="text-center text-gray-700 font-semibold mt-1"></p>
+        </header>
+        
+        <div class="no-print grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 bg-gray-50 p-4 rounded-lg">
+            <select id="judulLaporan" class="border p-2 rounded shadow-sm" onchange="updateHeader()">
+                <option value="Laporan Dokumentasi STR">Laporan Dokumentasi STR</option>
+                <option value="Laporan Dokumentasi ARS">Laporan Dokumentasi ARS</option>
+                <option value="Laporan Dokumentasi MEP">Laporan Dokumentasi MEP</option>
+            </select>
+            <input type="date" id="tanggal" class="border p-2 rounded shadow-sm" onchange="updateHeader()">
+            <input type="text" id="lokasi" placeholder="Lokasi" class="border p-2 rounded shadow-sm">
+            <input type="text" id="kegiatan" placeholder="Kegiatan" class="border p-2 rounded shadow-sm">
+            <div class="col-span-2">
+                <label class="block text-sm font-medium mb-1">Foto Dokumentasi:</label>
+                <input type="file" id="fotoInput" accept="image/*" class="border p-2 rounded w-full bg-white">
+            </div>
+            <input type="text" id="keterangan" placeholder="Keterangan" class="border p-2 rounded col-span-2 shadow-sm">
+            <button onclick="tambahData()" class="bg-blue-700 text-white p-2 rounded hover:bg-blue-800 col-span-2 font-bold shadow-md">Tambah ke Tabel</button>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full border-collapse border border-gray-400" id="tabelLaporan">
+                <thead>
+                    <tr class="bg-gray-100">
+                        <th class="border p-2 font-bold text-gray-700 w-12">NO</th>
+                        <th class="border p-2 font-bold text-gray-700">LOKASI</th>
+                        <th class="border p-2 font-bold text-gray-700">KEGIATAN</th>
+                        <th class="border p-2 font-bold text-gray-700 w-[240px]">DOKUMENTASI</th>
+                        <th class="border p-2 font-bold text-gray-700">KETERANGAN</th>
+                        <th class="border p-2 no-print w-24">AKSI</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody"></tbody>
+            </table>
+        </div>
+
+        <div class="no-print mt-8 flex gap-3 border-t pt-4">
+            <button onclick="simpanJson()" class="bg-emerald-600 text-white px-5 py-2 rounded font-semibold hover:bg-emerald-700">Simpan (.json)</button>
+            <button onclick="document.getElementById('fileInput').click()" class="bg-amber-600 text-white px-5 py-2 rounded font-semibold hover:bg-amber-700">Buka (.json)</button>
+            <input type="file" id="fileInput" class="hidden" onchange="bukaJson(event)">
+            <button onclick="window.print()" class="bg-indigo-700 text-white px-5 py-2 rounded font-semibold hover:bg-indigo-800">Print/PDF</button>
+            <button onclick="resetData()" class="bg-red-600 text-white px-5 py-2 rounded font-semibold hover:bg-red-700">Reset</button>
+        </div>
+    </div>
+
+    <input type="file" id="gantiFotoInput" class="hidden" accept="image/*" onchange="prosesGantiFoto(event)">
+
+    <script>
+        let dataList = [];
+        let indexGantiFoto = null;
+
+        function initApp() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('tanggal').value = today;
+            updateHeader();
+        }
+
+        function updateHeader() {
+            const tglVal = document.getElementById('tanggal').value;
+            const parts = tglVal.split('-');
+            const formattedDate = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : "";
+            
+            document.getElementById('displayJudul').innerText = document.getElementById('judulLaporan').value;
+            document.getElementById('displayTanggal').innerText = formattedDate ? "Tanggal: " + formattedDate : "";
+        }
+
+        function tambahData() {
+            const lokasi = document.getElementById('lokasi').value;
+            const kegiatan = document.getElementById('kegiatan').value;
+            const keterangan = document.getElementById('keterangan').value;
+            const fileInput = document.getElementById('fotoInput');
+            const file = fileInput.files[0];
+
+            if (!file || !lokasi || !kegiatan) { alert('Harap isi semua kolom dan pilih foto!'); return; }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                dataList.push({ lokasi, kegiatan, keterangan, foto: e.target.result });
+                renderTable();
+                fileInput.value = '';
+                document.getElementById('lokasi').value = '';
+                document.getElementById('kegiatan').value = '';
+                document.getElementById('keterangan').value = '';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('tbody');
+            tbody.innerHTML = '';
+            dataList.forEach((item, index) => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="border p-2 align-center font-medium">${index + 1}</td>
+                        <td class="border p-2 align-top wrap-text">${item.lokasi}</td>
+                        <td class="border p-2 align-top wrap-text">${item.kegiatan}</td>
+                        <td class="border p-2 align-top"><img src="${item.foto}" class="foto-cell"></td>
+                        <td class="border p-2 align-top wrap-text">${item.keterangan}</td>
+                        <td class="border p-2 no-print align-top text-sm">
+                            <button onclick="triggerGantiFoto(${index})" class="text-emerald-700 block underline mb-1">Ganti</button>
+                            <button onclick="editData(${index})" class="text-blue-700 block underline mb-1">Edit</button>
+                            <button onclick="hapusData(${index})" class="text-red-700 block underline">Hapus</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function triggerGantiFoto(index) { indexGantiFoto = index; document.getElementById('gantiFotoInput').click(); }
+
+        function prosesGantiFoto(event) {
+            const file = event.target.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => { dataList[indexGantiFoto].foto = e.target.result; renderTable(); };
+            reader.readAsDataURL(file);
+        }
+
+        function hapusData(index) { if(confirm('Hapus baris ini?')) { dataList.splice(index, 1); renderTable(); } }
+        
+        function simpanJson() {
+            const blob = new Blob([JSON.stringify(dataList)], {type: "application/json"});
+            const url = URL.createObjectURL(blob);
+            const dlAnchor = document.createElement('a');
+            dlAnchor.href = url;
+            dlAnchor.download = "laporan_lapangan.json";
+            dlAnchor.click();
+        }
+
+        function bukaJson(event) {
+            const file = event.target.files[0];
+            const reader = new FileReader();
+            reader.onload = (e) => { 
+                try {
+                    dataList = JSON.parse(e.target.result); 
+                    renderTable(); 
+                } catch(err) { alert("Format file tidak valid!"); }
+            };
+            reader.readAsText(file);
+        }
+
+        function resetData() { if(confirm('Reset semua data?')) { dataList = []; renderTable(); } }
+        
+        function editData(index) {
+            const newKet = prompt("Edit Keterangan:", dataList[index].keterangan);
+            if(newKet !== null) { dataList[index].keterangan = newKet; renderTable(); }
+        }
+    </script>
+</body>
+</html>
